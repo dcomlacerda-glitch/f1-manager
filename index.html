@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>F1 Manager: modo carreira</title>
+<meta name="claude:search" content="Jogo de simulação em que se gerencia uma equipe de Fórmula 1: pilotos, carro, dinheiro, estratégia de corrida e campeonato. Estilo F1 Manager, em português.">
+<style>
+:root{--bg:#eef1f4;--card:#fff;--tx:#14202e;--mut:#5b6878;--line:#d3d9e0;--ac:#c4122f;color-scheme:light;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root{--bg:#101a26;--card:#1a2736;--tx:#edf2f7;--mut:#9dacbd;--line:#31445a;--ac:#ff5069;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:12px}
+h1,h2{font-style:italic;margin:8px 0}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+button,select,input{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--tx)}
+button.p{background:var(--ac);border-color:var(--ac);color:var(--bg);font-weight:700}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+label{display:block;margin:8px 0}small{color:var(--mut)}.me{color:var(--ac);font-weight:700}
+</style></head><body><main id="app"></main>
+<script>
+const TEAMS=[["McLaren",90,220,"Norris 94,Piastri 91"],["Ferrari",89,230,"Leclerc 93,Hamilton 91"],["Red Bull",87,220,"Verstappen 97,Hadjar 83"],["Mercedes",91,220,"Russell 92,Antonelli 87"],["Aston Martin",78,190,"Alonso 89,Stroll 76"],["Alpine",79,160,"Gasly 84,Colapinto 77"],["Williams",80,150,"Albon 85,Sainz 89"],["Racing Bulls",79,145,"Lawson 80,Lindblad 77"],["Haas",78,135,"Ocon 82,Bearman 81"],["Audi",77,180,"Hülkenberg 83,Bortoleto 82"],["Cadillac",74,170,"Pérez 82,Bottas 81"]];
+const FREE=["Tsunoda 79","Dunne 76","Tsolov 75","Câmara 75","Minì 74","Ugochukwu 70","Slater 70","León 73","Beganovic 73","Taponen 69"];
+/* idade e teto de evolução (valores do jogo) */
+const DADOS={Norris:[27,96],Piastri:[25,96],Leclerc:[29,95],Hamilton:[41,92],Verstappen:[29,99],Hadjar:[22,92],Russell:[28,95],Antonelli:[20,96],Alonso:[45,90],Stroll:[28,79],Gasly:[30,86],Colapinto:[23,84],Albon:[30,87],Sainz:[32,90],Lawson:[24,85],Lindblad:[19,90],Ocon:[30,84],Bearman:[21,90],"Hülkenberg":[39,84],Bortoleto:[22,91],"Pérez":[36,83],Bottas:[37,82],Tsunoda:[26,83],Dunne:[21,89],Tsolov:[20,90],"Câmara":[21,91],"Minì":[21,87],Ugochukwu:[19,89],Slater:[18,91],"León":[22,83],Beganovic:[22,82],Taponen:[20,85],Stenshorne:[21,83],"van Hoepen":[21,81],"Naël":[19,83],"Fittipaldi Jr.":[19,82]};
+/* nome, desgaste, chance de chuva, ultrapassagem, peça que mais conta */
+const T=[["Austrália",2,.2,2,1],["China",3,.2,3,1],["Japão",3,.3,1,1],["Bahrein",3,.02,3,0],["Arábia Saudita",2,.02,2,0],["Miami",2,.3,2,0],["Canadá",2,.35,3,3],["Mônaco",1,.2,0,4],["Barcelona",3,.15,1,1],["Áustria",2,.3,3,0],["Inglaterra",3,.4,2,1],["Bélgica",2,.45,3,0],["Hungria",2,.2,1,4],["Holanda",2,.4,1,1],["Itália",1,.15,3,0],["Madri",2,.1,1,3],["Azerbaijão",1,.1,3,0],["Singapura",2,.35,1,4],["Estados Unidos",3,.2,2,1],["México",1,.1,2,2],["Brasil",3,.5,3,4],["Las Vegas",1,.05,3,0],["Catar",3,.01,2,1],["Abu Dhabi",2,.01,2,5]];
+const SPRINT=[1,5,6,10,13,17],PART=["Motor","Aerodinâmica","Assoalho","Freios","Suspensão","Câmbio"];
+const PNEU={Macio:[3,3],Médio:[1.5,2],Duro:[0,1],Chuva:[0,1.5]};
+const app=document.getElementById("app");
+const NOVOS=["Stenshorne 72","van Hoepen 70","Naël 68","Fittipaldi Jr. 68"];
+const reservas=()=>S.res||(S.res=[]);
+const idade=p=>(DADOS[p.n]||[22])[0],teto=p=>(DADOS[p.n]||[22,p.v+2])[1];
+function evolui(p,desempenho){const i=idade(p),base=i<=21?.15:i<=24?.1:i<=31?.02:i<=35?-.06:-.12;
+ if(p.v0==null)p.v0=p.v;let d=base+desempenho;if(d>0&&p.v+d>teto(p))d=Math.max(0,teto(p)-p.v);
+ p.v=Math.max(60,Math.min(99,p.v+d));p.sal=Math.round(Math.max(1,(p.v-70)*1.3))}
+const info=p=>{const d=p.v-(p.v0==null?p.v:p.v0);return`Nível ${p.v.toFixed(1)} ${d>.05?"▲"+d.toFixed(1):d<-.05?"▼"+(-d).toFixed(1):""}, ${idade(p)} anos`};
+function interessados(){
+ const l=S.t.flatMap((t,ti)=>ti==S.me?[]:t.d.map(p=>({ti,n:p.n}))).sort(()=>rnd()-.5).slice(0,3);
+ S.quer=l.map((x,k)=>({...x,m:k?`Insatisfeito na ${S.t[x.ti].n}`:"Quer correr na sua equipe"}))}
+const multa=p=>5+Math.round(p.sal*.75);
+function tira(i,j){const m=me(),q=S.quer[i],t=S.t[q.ti],k=t.d.findIndex(p=>p.n==q.n);sel=null;
+ if(k<0)return;const p=t.d[k],custo=multa(p);
+ if(m.money<custo)msg="Sem dinheiro para a multa.";else{m.money-=custo;t.d[k]=m.d[j];m.d[j]=p;S.quer.splice(i,1);msg=`${p.n} chegou. ${t.d[k].n} foi para a ${t.n}.`}save();draw()}
+const DANOS=["Asa dianteira","Assoalho","Suspensão","Freios","Câmbio"];
+const PUN=["excedeu os limites de pista","excesso de velocidade no pit lane","causou uma colisão","liberação insegura no box","largada queimada","forçou o adversário para fora da pista"];
+function mercado(){
+ interessados();
+ S.free.concat(reservas()).forEach(p=>evolui(p,rnd(.2)-.1));
+ const tem=S.t.flatMap(t=>t.d).concat(S.free,reservas()).map(p=>p.n),novo=NOVOS.map(drv).find(p=>!tem.includes(p.n));
+ if(novo&&S.gp%3==0){S.free.push(novo);S.news=`Mercado: ${novo.n} chegou à lista.`}else S.news="Mercado atualizado com o último GP."}
+function reserva(i){const m=me(),p=S.free[i],custo=Math.ceil(p.sal/2);
+ if(reservas().length>=2)msg="Você já tem 2 reservas.";else if(m.money<custo)msg="Sem dinheiro.";else{m.money-=custo;reservas().push(...S.free.splice(i,1));msg=p.n+" é seu piloto reserva."}save();draw()}
+function troca(i,j){const m=me(),r=reservas(),x=r[i];r[i]=m.d[j];m.d[j]=x;msg=x.n+" agora é titular.";save();draw()}
+function solta(i){S.free.push(...reservas().splice(i,1));msg="Reserva dispensado.";save();draw()}
+function planos(){const t=R.total,a=Math.round(t*.35),b=Math.round(t*.5),c=Math.round(t*.33),d=Math.round(t*.66);
+ return R.stage=="sprint"?[["Sem parar: Médio","Médio",[]],["Sem parar: Duro","Duro",[]],["1 parada: Macio e Macio",  "Macio",[[b,"Macio"]]]]
+ :[[`1 parada: Macio, volta ${a} Duro`,"Macio",[[a,"Duro"]]],[`1 parada: Médio, volta ${b} Duro`,"Médio",[[b,"Duro"]]],[`2 paradas: Macio, ${c} Médio, ${d} Macio`,"Macio",[[c,"Médio"],[d,"Macio"]]]]}
+function plano(j,k){const c=R.g.filter(c=>c.me)[j],p=planos()[k];c.tyre=p[1];c.plan=p[2].slice();c.pk=k;draw()}
+const CT={McLaren:"#b85c00",Ferrari:"#c00000","Red Bull":"#0b1c3d",Mercedes:"#00776e","Aston Martin":"#0d5c4a",Alpine:"#b8257a",Williams:"#1433c4","Racing Bulls":"#2563b0",Haas:"#666d74",Audi:"#3d3d3d",Cadillac:"#111a2b"};
+const faixa=(pos,t,nome,val,eu)=>`<div style="display:flex;align-items:center;gap:8px;margin:4px 0;border-radius:20px 4px 20px 4px;overflow:hidden;color:#fff;background:${t.cor||CT[t.n]||"#555"};${eu?"outline:3px solid var(--ac)":""}"><b style="width:38px;text-align:center;font-size:20px;font-style:italic">${pos}</b><span style="flex:1;padding:7px 0">${nome}</span><span style="background:#0006;padding:7px 10px;font-weight:700;min-width:44px;text-align:right">${val}</span></div>`;
+let sel=null,S=null,tab="Sede",R=null,msg="";
+try{S=JSON.parse(localStorage.f1m||"null")}catch(e){}
+if(S){S.free=S.free.filter(p=>!p.n.includes("(jovem")&&!["Drugovich","Doohan","Fittipaldi"].includes(p.n));
+ const tem=S.t.flatMap(t=>t.d).concat(S.free,S.res||[]).map(p=>p.n);
+ FREE.forEach(x=>{const i=x.lastIndexOf(" "),n=x.slice(0,i),v=+x.slice(i+1);if(!tem.includes(n))S.free.push({n,v,sal:Math.round(Math.max(1,(v-70)*1.3))})})}
+const save=()=>{try{localStorage.f1m=JSON.stringify(S)}catch(e){}};
+const rnd=(a=1)=>Math.random()*a;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const drv=s=>{const i=s.lastIndexOf(" "),v=+s.slice(i+1);return{n:s.slice(0,i),v,sal:Math.round(Math.max(1,(v-70)*1.3))}};
+const me=()=>S.t[S.me];
+const row=(a,b)=>`<div class="r"><span>${a}</span><span>${b}</span></div>`;
+const btn=(label,f,p)=>`<button class="${p?"p":""}" onclick="${f}">${label}</button>`;
+
+function start(){
+ const v=id=>document.getElementById(id).value;
+ const t=TEAMS.map(x=>({n:x[0],car:Array(6).fill(x[1]),money:x[2],d:x[3].split(",").map(drv),pts:0}));
+ let i=+v("team");
+ if(i<0){const m=+v("motor");i=t.length;
+  t.push({n:esc(v("nome")||"Minha Equipe"),car:[m,75,75,75,75,75],money:160+ +v("patro")-(m-74),d:[drv(FREE[0]),drv(FREE[1])],pts:0,cor:v("cor"),logo:esc(v("logo")),pais:esc(v("pais"))})}
+ S={me:i,t,free:FREE.slice(i>10?2:0).map(drv),gp:0,dp:{},log:[]};save();draw();
+}
+function setup(){
+ app.innerHTML=`<h1>F1 Manager</h1><p>Escolha uma equipe ou crie a sua.</p>
+ <label>Equipe <select id="team" onchange="document.getElementById('nova').hidden=this.value>=0"><option value="-1">Criar minha equipe</option>${TEAMS.map((x,i)=>`<option value="${i}">${x[0]} (US$ ${x[2]} mi)</option>`).join("")}</select></label>
+ <div id="nova"><label>Nome <input id="nome"></label><label>Logotipo (emoji ou sigla) <input id="logo" value="🏎️" maxlength="4"></label><label>Cor do carro <input id="cor" type="color" value="#0a8f5b"></label><label>País <input id="pais" value="Brasil"></label>
+ <label>Motor <select id="motor"><option value="86">Mercedes (forte e caro)</option><option value="84">Ferrari</option><option value="82">Ford</option><option value="79">Honda</option><option value="76">Audi (barato)</option></select></label>
+ <label>Patrocinador <select id="patro"><option value="20">Banco (US$ 20 mi)</option><option value="35">Tecnologia (US$ 35 mi)</option><option value="28">Energético (US$ 28 mi)</option></select></label></div>${btn("Começar carreira","start()",1)}`;
+}
+function upg(i){const m=me();if(m.money<12||S.dp[i]!=null)return;m.money-=12;S.dp[i]=S.gp+2;save();draw()}
+function hire(i,j){const m=me(),n=S.free[i],o=m.d[j],custo=n.sal+Math.ceil(o.sal/2);
+ if(m.money<custo){msg="Sem dinheiro para essa troca."}else{m.money-=custo;m.d[j]=n;S.free[i]=o;msg=`${n.n} assinou com a equipe.`}save();draw()}
+
+const score=(c,tr)=>c.t.car.reduce((a,b)=>a+b,0)/6*.6+c.t.car[tr[4]]*.4+c.p.v*.6;
+function grid(tr,wet){return S.t.flatMap((t,ti)=>t.d.map(p=>({t,p,me:ti==S.me,time:0,wear:0,tyre:wet?"Chuva":"Médio",mode:1,out:false})))
+ .map(c=>(c.q=score(c,tr)+rnd(7),c))}
+function runQ(){
+ const corte=[16,10,0][R.qs];let k=0;
+ R.on.forEach(c=>{let x=rnd(7);if(c.me){const m=c.push||0;x=m==0?3+rnd(1.5):m==1?rnd(9):rnd(13);
+   if(m==2&&rnd()<.18){x=-6;R.qmsg+=`${c.p.n} errou na volta rápida! `}}c.q=score(c,R.tr)+x});
+ R.on.sort((x,y)=>y.q-x.q);
+ R.Q[R.qs]={corte,l:R.on.map(c=>({n:c.p.n,tm:c.t,me:c.me,t:80+(170-c.q)*.08}))};
+ if(corte)R.fora=R.on.splice(corte).concat(R.fora);draw()}
+function nextQ(){R.qmsg="";if(++R.qs<3)return draw();
+ R.g=R.on.concat(R.fora);R.g.forEach((c,i)=>{c.time=i*.6;c.stops=0;c.boost=5});R.ev=[`Pole: ${R.g[0].p.n}. Escolha os pneus de largada.`];draw()}
+const fmt=t=>`${t/60|0}:${(t%60).toFixed(3).padStart(6,"0")}`;
+const COR={Macio:"#e10600",Médio:"#e8b000",Duro:"#8a949e",Chuva:"#1e6fd9"};
+const pneu=x=>`<b style="display:inline-block;width:20px;border:3px solid ${COR[x]};border-radius:50%;text-align:center;font-size:12px">${x[0]}</b>`;
+let timer=null;
+function stop(){clearInterval(timer);timer=null}
+function auto(){if(timer)stop();else timer=setInterval(lap,1500);draw()}
+function weekend(){
+ const tr=T[S.gp],wet=rnd()<tr[2];
+ R={tr,wet,stage:SPRINT.includes(S.gp)?"sprint":"main"};newRace();draw();
+}
+function newRace(){
+ R.on=grid(R.tr,R.wet);R.fora=[];R.Q=[];R.qs=0;R.qmsg="";R.g=[];R.lap=0;R.total=R.stage=="sprint"?15:35;stop();R.done=false;
+ R.ev=[];
+}
+function order(j,what){const c=R.g.filter(c=>c.me)[j];
+ if(what in PNEU){c.plan=[];c.tyre=what;c.wear=0;c.aviso=false;c.stops++;c.time+=(R.barato===R.lap?11:22)-(me().money>100?2:0)+(c.dano?6:0);c.dano=null;R.ev.unshift(`${c.p.n} parou e colocou pneu ${what}.`)}else c.mode=+what;draw()}
+function turbo(j){const c=R.g.filter(c=>c.me)[j];if(c.boost>0&&!c.turbo&&R.lap){c.boost--;c.turbo=true;draw()}}
+function lap(){
+ const tr=R.tr;R.lap++;
+ if(rnd()<tr[2]*.05){R.wet=!R.wet;stop();R.ev.unshift(R.wet?"🌧️ Começou a chover!":"☀️ A pista secou.")}
+ let sc=false;
+ R.g.filter(c=>!c.out).forEach(c=>{
+  if(c.me&&c.plan&&c.plan[0]&&R.lap>=c.plan[0][0]){const [,x]=c.plan.shift();if(!R.wet){c.tyre=x;c.wear=0;c.aviso=false;c.stops++;c.time+=(R.barato===R.lap-1?11:22)+(c.dano?6:0);c.dano=null;R.ev.unshift(`🔧 ${c.p.n} parou como planejado: ${x}.`)}}
+  if(!c.me){const bad=R.wet!=(c.tyre=="Chuva")||c.wear>75||c.dano;if(bad&&rnd()<.7){c.tyre=R.wet?"Chuva":c.wear>75?"Duro":"Médio";c.wear=0;c.stops++;c.time+=c.dano?28:22;c.dano=null}}
+  const [bonus,gasto]=PNEU[c.tyre],m=c.mode;
+  c.time+=(110-score(c,tr))*.12-bonus*.5-(m==2?.9:m==0?-.7:0)+c.wear*.04+rnd(1.5)+(c.dano?1.3:0)+(R.wet!=(c.tyre=="Chuva")?7:0)-(c.turbo?1.2:0);c.turbo=false;
+  c.wear=Math.min(100,c.wear+gasto*tr[1]*(m==2?1.5:m==0?.65:1));
+  const risk=.0012+(m==2?.0018:0)+(R.wet?.0018:0)+Math.max(0,c.wear-80)*.002;
+  if(rnd()<risk){c.out=true;sc=true;R.ev.unshift(`💥 ${c.p.n} abandonou (${["acidente","motor","pneu furado"][rnd(3)|0]}).`)}
+  else if(rnd()<.004){const t=rnd()<.25?10:5;c.time+=t;R.ev.unshift(`⚖️ ${c.p.n}: ${t}s de punição, ${PUN[rnd(PUN.length)|0]}.`)}
+  if(!c.out&&!c.dano&&rnd()<(c.me?.01:.004)){c.dano=DANOS[rnd(DANOS.length)|0];if(c.me){stop();R.ev.unshift(`📻 ${c.p.n}: dano em ${c.dano.toLowerCase()}! Venha para o box (escolha um pneu).`)}}
+ });
+ R.g.sort((a,b)=>a.out-b.out||a.time-b.time);
+ if(sc&&R.lap<R.total){stop();R.ev.unshift("📻 Box, box? Agora a parada custa menos tempo.");R.barato=R.lap;const red=rnd()<.15,l=R.g[0].time;R.g.forEach((c,i)=>{c.time=l+i*(red?.3:.8);if(red)c.wear=0});R.ev.unshift(red?"🟥 Bandeira vermelha! Pneus novos para todos.":"🚨 Safety Car na pista.")}
+ R.g.filter(c=>c.me&&!c.out&&c.wear>70&&!c.aviso).forEach(c=>{c.aviso=true;stop();R.ev.unshift(`📻 ${c.p.n}: "Os pneus estão acabando!"`)});
+ if(R.lap>=R.total){stop();finish()}draw();
+}
+function finish(){
+ const sp=R.stage=="sprint",pts=sp?[8,7,6,5,4,3,2,1]:[25,18,15,12,10,8,6,4,2,1];R.done=true;
+ const esperado=[...R.g].sort((a,b)=>score(b,R.tr)-score(a,R.tr));
+ R.g.forEach((c,i)=>evolui(c.p,(c.out?0:Math.max(-.2,Math.min(.2,(esperado.indexOf(c)-i)*.025)))*(sp?.5:1)));
+ R.g.forEach((c,i)=>{if(c.out){if(c.me)me().money-=3;return}const p=pts[i]||0;c.t.pts+=p;S.dp["_"+c.p.n]=(S.dp["_"+c.p.n]||0)+p;if(c.me)me().money+=p*.6});
+ R.ev.unshift(`🏁 Vitória de ${R.g[0].p.n}! Pódio: ${R.g.slice(0,3).map(c=>c.p.n).join(", ")}.`);
+}
+function next(){
+ if(R.stage=="sprint"){R.stage="main";newRace();return draw()}
+ const m=me(),cost=4+(m.d.reduce((a,p)=>a+p.sal,0)+reservas().reduce((a,p)=>a+p.sal/2,0))/24;m.money+=7-cost;
+ S.gp++;PART.forEach((_,i)=>{if(S.dp[i]!=null&&S.dp[i]<=S.gp){m.car[i]+=2;delete S.dp[i]}});
+ S.t.forEach((t,i)=>{if(i!=S.me&&rnd()<.25)t.car[rnd(6)|0]+=1});
+ mercado();R=null;tab="Sede";save();draw();
+}
+function reset(){if(msg!="apagar"){msg="apagar";return draw()}S=null;R=null;msg="";try{localStorage.removeItem("f1m")}catch(e){}draw()}
+
+let M="menu",db=null,uid=null,cod="",sala=null,gente=[],off=[],aviso="";
+function menu(){M="menu";off.forEach(f=>f());off=[];sala=null;gente=[];draw()}
+async function online(){M="sala";aviso="Conectando...";draw();
+ try{db=await claude.use("db");const u=await claude.use("user");if(db&&u)uid=await u.id()}catch(e){}
+ aviso=db&&uid?"":"Não deu pra conectar. Abra o jogo pelo artefato, conectado numa conta do Claude.";draw()}
+const eu=()=>gente.find(g=>g.id==uid);
+async function grava(ref,dados){try{await db.doc(ref).set(dados);aviso=""}catch(e){aviso="Não consegui salvar. Peça ao dono do jogo permissão para participar."}draw()}
+async function entrar(criar){
+ const nome=document.getElementById("apelido").value.trim().slice(0,20);
+ const c=criar?Math.random().toString(36).slice(2,6).toUpperCase():document.getElementById("codigo").value.trim().toUpperCase();
+ if(!nome||!/^[A-Z0-9]{4}$/.test(c)){aviso="Escreva seu nome e um código de 4 letras.";return draw()}
+ try{if(criar)await db.doc("salas/"+c).set({host:uid,comecou:false});
+  else if(!(await db.doc("salas/"+c).get()).exists){aviso="Sala não encontrada.";return draw()}
+  cod=c;await db.doc(`salas/${c}/j/${uid}`).set({nome,equipe:0,pronto:false});
+  off.push(db.doc("salas/"+c).onSnapshot(x=>{sala=x.data();if(M=="sala")draw()}));
+  off.push(db.collection(`salas/${c}/j`).onSnapshot(x=>{gente=x.docs.map(d=>({id:d.ref?d.ref.id:d.id,...d.data()}));if(M=="sala")draw()}));
+  aviso=""}catch(e){aviso="Não consegui entrar. Confira se você tem permissão para participar."}draw()}
+function meu(mud){const g=eu();if(g)grava(`salas/${cod}/j/${uid}`,{nome:g.nome,equipe:g.equipe,pronto:g.pronto,...mud})}
+function drawSala(){
+ let h=`<h2>Jogar com amigo</h2><p class="me">${aviso}</p>`;
+ if(db&&uid&&!sala)h+=`<label>Seu nome <input id="apelido" maxlength="20"></label><p>${btn("Criar sala","entrar(true)",1)}</p><label>Código da sala <input id="codigo" maxlength="4"></label>${btn("Entrar na sala","entrar(false)")}`;
+ else if(sala){const g=eu(),dono=sala.host==uid,todos=gente.length>1&&gente.every(x=>x.pronto),rep_=new Set(gente.map(x=>x.equipe)).size<gente.length;
+  h+=`<p>Código da sala: <b>${esc(cod)}</b></p>`+gente.map(x=>row(`${esc(x.nome)}${x.id==sala.host?" 👑":""} <small>${(TEAMS[x.equipe]||["?"])[0]}</small>`,x.pronto?"✅ Pronto":"Esperando")).join("");
+  if(g&&!sala.comecou)h+=`<label>Sua equipe <select onchange="meu({equipe:+this.value,pronto:false})">${TEAMS.map((t,i)=>`<option value="${i}"${i==g.equipe?" selected":""}>${t[0]}</option>`).join("")}</select></label>`+btn(g.pronto?"Cancelar pronto":"Estou pronto",`meu({pronto:${!g.pronto}})`,!g.pronto);
+  if(rep_)h+=`<p class="me">Duas pessoas escolheram a mesma equipe.</p>`;
+  if(sala.comecou)h+=`<p><b>Sala fechada, todos prontos!</b> A corrida em conjunto é o próximo passo e ainda não está disponível.</p>`;
+  else if(dono&&todos&&!rep_)h+=" "+btn("Começar",`grava("salas/${cod}",{host:uid,comecou:true})`,1)}
+ app.innerHTML=h+`<p>${btn("Voltar ao menu","menu()")}</p>`}
+function draw(){
+ if(M=="menu")return app.innerHTML=`<h1>F1 Manager</h1><p>${btn("Jogar sozinho","M='solo';draw()",1)} ${typeof claude=="undefined"?"":btn("Jogar com amigo","online()")}</p>`;
+ if(M=="sala")return drawSala();
+ if(!S)return setup();
+ const m=me(),tr=T[S.gp];let h="";
+ if(R&&R.qs<3){
+  const q=R.Q[R.qs];
+  h=`<h2>Classificação${R.stage=="sprint"?" sprint":""} Q${R.qs+1}: ${R.tr[0]}</h2><p>${R.wet?"🌧️ Molhado":"☀️ Seco"}</p>`;
+  if(!q){R.on.filter(c=>c.me).forEach((c,j)=>{h+=`<p><b>${c.p.n}</b>: como vai ser a volta?<br>`+["Segura","Forte","Tudo ou nada"].map((x,k)=>btn(x,`R.on.filter(c=>c.me)[${j}].push=${k};draw()`,(c.push||0)==k)).join(" ")+`</p>`});
+   h+=`<p><small>Quanto mais forte, mais rápido pode ser. "Tudo ou nada" pode dar errado.</small></p>`+btn(R.on.some(c=>c.me)?"Ir pra pista":"Ver o resultado","runQ()",1)}
+  else h+=`<p class="me">${R.qmsg}</p><p>${btn(R.qs<2?"Ir para o Q"+(R.qs+2):"Ir para a largada","nextQ()",1)}</p>`+q.l.map((c,i)=>faixa(i+1,c.tm,c.n+(q.corte&&i>=q.corte?" <small>(fora)</small>":""),i?`+${(c.t-q.l[0].t).toFixed(3)}`:fmt(c.t),c.me)).join("");
+ }else if(R){
+  h=`<h2>${R.stage=="sprint"?"Sprint":"GP"} ${R.tr[0]}</h2><p><b>Volta ${R.lap}/${R.total}</b> ${R.wet?"🌧️ Molhado":"☀️ Seco"}</p>`;
+  if(!R.done)R.g.filter(c=>c.me).forEach((c,j)=>{h+=`<p><b>${c.p.n}</b> P${R.g.indexOf(c)+1} ${c.out?"(fora)":`${pneu(c.tyre)} desgaste ${c.wear|0}%`}${c.dano?` <b class="me">⚠️ ${c.dano} com dano: vá ao box</b>`:""}</p>`;
+   if(!R.lap)h+=`<p><small>Estratégia de boxes:</small><br>`+planos().map((p,k)=>btn(p[0],`plano(${j},${k})`,c.pk===k)).join(" ")+`</p>`;
+   if(!c.out)h+=["Economizar","Normal","Atacar"].map((x,k)=>btn(x,`order(${j},${k})`,c.mode==k)).join(" ")+" "+btn(c.turbo?"Turbo ligado":`Turbo (${c.boost})`,`turbo(${j})`)+`<br><small>${R.lap?"Ir pro box e colocar:":"Pneu de largada:"}</small> `+Object.keys(PNEU).map(x=>btn(x,R.lap?`order(${j},'${x}')`:`start_(${j},'${x}')`)).join(" ")});
+  h+=`<p>${R.done?btn(R.stage=="sprint"?"Ir para o GP":"Voltar à sede","next()",1):btn("Próxima volta","lap()",1)+" "+btn(timer?"Pausar":"Rodar sozinho","auto()")}</p>`+R.ev.slice(0,3).map(e=>`<div>${e}</div>`).join("")+"<p><small>Diferença para o líder / para o da frente, pneu e paradas</small></p>"+R.g.map((c,i)=>faixa(i+1,c.t,c.p.n,c.out?"abandonou":`${i?`+${(c.time-R.g[0].time).toFixed(1)} / +${(c.time-R.g[i-1].time).toFixed(1)}`:"líder"} <span style="background:#fff;color:#111;border-radius:12px;display:inline-block">${pneu(c.tyre)}</span> ${c.stops}`,c.me)).join("");
+ }else{
+  h=`<h1 ${m.cor?`style="border-bottom:6px solid ${m.cor}"`:""}>${m.logo||""} ${m.n}</h1><nav>${["Sede","Pilotos","Engenharia","Finanças","Corrida","Campeonato"].map(x=>btn(x,`tab='${x}';msg='';draw()`,x==tab)).join("")}</nav>`;
+  if(tab=="Sede")h+=row("Caixa",`US$ ${m.money.toFixed(0)} mi`)+row("Pontos",m.pts)+row("Próxima etapa",tr?tr[0]:"Temporada encerrada")+(m.money<0?`<p class="me">Crise financeira! Corte salários.</p>`:"")+`<p>${btn(msg=="apagar"?"Toque de novo para apagar":"Nova carreira","reset()")+" "+btn("Menu principal","menu()")}</p>`;
+  if(tab=="Pilotos")h+=`<p class="me">${msg}</p><h2>Seus pilotos</h2>`+m.d.map(p=>row(`<b>${p.n}</b><br><small>${info(p)}</small>`,`US$ ${p.sal} mi/ano`)).join("")+`<h2>Reservas</h2>`+(reservas().length?reservas().map((p,i)=>row(`<b>${p.n}</b><br><small>${info(p)}</small>`,m.d.map((o,j)=>btn("Pôr no lugar de "+o.n,`troca(${i},${j})`)).join(" ")+" "+btn("Dispensar",`solta(${i})`))).join(""):"<p><small>Nenhum reserva ainda.</small></p>")+`<h2>Querem mudar de equipe</h2>`+(S.quer||(interessados(),S.quer)).map((q,i)=>{const p=S.t[q.ti].d.find(p=>p.n==q.n);return p?row(`<b>${p.n}</b><br><small>${q.m}. ${info(p)}, multa US$ ${multa(p)} mi</small>`,sel==="q"+i?"Quem sai? "+m.d.map((o,j)=>btn(o.n,`tira(${i},${j})`)).join(" "):btn("Contratar",`sel='q${i}';draw()`)):""}).join("")+`<h2>Disponíveis para contratar</h2><p><small>${S.news||"O mercado muda depois de cada GP."}</small></p>`+S.free.map((p,i)=>row(`<b>${p.n}</b><br><small>${info(p)}, US$ ${p.sal} mi/ano</small>`,sel===i?"Quem sai? "+m.d.map((o,j)=>btn(o.n,`sel=null;hire(${i},${j})`)).join(" "):btn("Titular",`sel=${i};draw()`)+" "+btn("Reserva",`reserva(${i})`))).join("");
+  if(tab=="Engenharia")h+=`<p><small>Cada atualização custa US$ 12 mi e fica pronta em 2 corridas.</small></p>`+PART.map((p,i)=>row(`${p}: ${m.car[i]}`,S.dp[i]!=null?"em produção":btn("Evoluir",`upg(${i})`))).join("");
+  if(tab=="Finanças")h+=row("Caixa",`US$ ${m.money.toFixed(1)} mi`)+row("Patrocínio por GP","+ US$ 7 mi")+row("Salários, equipe e viagens por GP",`- US$ ${(4+(m.d.reduce((a,p)=>a+p.sal,0)+reservas().reduce((a,p)=>a+p.sal/2,0))/24).toFixed(1)} mi`)+row("Prêmio","US$ 0,6 mi por ponto");
+  if(tab=="Corrida")h+=tr?`<h2>Etapa ${S.gp+1}: ${tr[0]}</h2>`+row("Peça mais importante",PART[tr[4]])+row("Desgaste de pneus",["baixo","médio","alto"][tr[1]-1])+row("Chance de chuva",Math.round(tr[2]*100)+"%")+row("Formato",SPRINT.includes(S.gp)?"Com sprint":"Tradicional")+`<p>${btn("Fazer classificação","weekend()",1)}</p>`:"<p>Temporada encerrada. Veja o campeonato.</p>";
+  if(tab=="Campeonato")h+=`<h2>Construtores</h2>`+[...S.t].sort((a,b)=>b.pts-a.pts).map((t,i)=>faixa(i+1,t,t.n,t.pts,t==m)).join("")+`<h2>Pilotos</h2>`+S.t.flatMap(t=>t.d).concat(S.free,reservas()).map(p=>[p.n,S.dp["_"+p.n]||0]).sort((a,b)=>b[1]-a[1]).slice(0,22).map((p,i)=>row(`${i+1}. ${p[0]}`,p[1])).join("");
+ }
+ app.innerHTML=h;
+}
+function start_(j,x){R.g.filter(c=>c.me)[j].tyre=x;draw()}
+draw();
+</script></body></html>
